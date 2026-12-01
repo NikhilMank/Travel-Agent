@@ -2,7 +2,7 @@
 
 An AI-powered travel agent that plans complete trips through natural conversation. The agent chats with you to gather your requirements, then orchestrates parallel web-search workers to build a comprehensive, real-time itinerary.
 
-Built with **LangGraph**, **LangChain**, and **Claude Haiku 4.5** on Amazon Bedrock.
+Built with **LangGraph**, **LangChain**, and **Claude Haiku 5.5** on Amazon Bedrock.
 Frontend: **React** SPA hosted on **S3 + CloudFront**.
 Backend: **FastAPI** + **Mangum** running on **Lambda + API Gateway**.
 State: **DynamoDB** for chats, messages, LangGraph checkpoints, and users.
