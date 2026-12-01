@@ -59,13 +59,13 @@ jobs:
 
       # The zip is >50MB, so Lambda only accepts it via S3.
       - name: Upload package to S3
-        run: aws s3 cp travel-agent.zip "s3://${{ vars.LAMBDA_ARTIFACT_BUCKET }}/travel-agent/${{ github.sha }}.zip"
+        run: aws s3 cp travel-agent.zip "s3://${{ vars.LAMBDA_ARTIFACT_BUCKET }}/travel-agent/latest.zip"
 
       - name: Update Lambda code
         run: |
           aws lambda update-function-code \
             --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}" \
             --s3-bucket "${{ vars.LAMBDA_ARTIFACT_BUCKET }}" \
-            --s3-key "travel-agent/${{ github.sha }}.zip" \
+            --s3-key "travel-agent/latest.zip" \
             --publish > /dev/null
           aws lambda wait function-updated --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}"
