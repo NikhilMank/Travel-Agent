@@ -14,13 +14,19 @@ from ..models.schemas import ExtractedTripInfo
 from .state import AgentState
 
 
-def create_llm(temperature: float = 0.7, max_tokens: int = 4096):
+def create_llm(temperature: float | None = None, max_tokens: int = 4096):
     from langchain_aws import ChatBedrock
 
+    # Claude 5 models on Bedrock reject `temperature` ("deprecated for this model"),
+    # so it is only sent when BEDROCK_SEND_TEMPERATURE=1 (e.g. for older models).
+    kwargs = {}
+    if temperature is not None and os.getenv("BEDROCK_SEND_TEMPERATURE") == "1":
+        kwargs["temperature"] = temperature
+
     return ChatBedrock(
-        model_id=os.getenv("BEDROCK_MODEL_ID", "anthropic.claude-3-5-sonnet-20241022-v2:0"),
-        temperature=temperature,
+        model_id=os.getenv("BEDROCK_MODEL_ID", "eu.anthropic.claude-haiku-5-5"),
         max_tokens=max_tokens,
+        **kwargs,
     )
 
 
