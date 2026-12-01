@@ -334,7 +334,6 @@ function ChatApp() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Enter your message"
-            disabled={sending}
           />
           <button type="submit" disabled={sending || !input.trim()}>
             {sending ? "..." : "Send"}
