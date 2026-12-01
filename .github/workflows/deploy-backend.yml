@@ -1,0 +1,71 @@
+name: Deploy backend
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "backend/**"
+      - "requirements.txt"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  id-token: write   # OIDC to AWS, no long-lived keys
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'eu-central-1' }}
+  LAMBDA_ARCH: ${{ vars.LAMBDA_ARCH || 'x86_64' }}   # must match the function's architecture
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Smoke test (app imports)
+        run: |
+          pip install -r requirements.txt
+          JWT_SECRET=ci python -c "import backend.main as m; assert m.handler"
+
+      - name: Build Lambda package
+        run: |
+          if [ "$LAMBDA_ARCH" = "arm64" ]; then PLAT=manylinux2014_aarch64; else PLAT=manylinux2014_x86_64; fi
+          mkdir -p build/deps
+          pip install -r requirements.txt -t build/deps \
+            --platform "$PLAT" --python-version 3.12 --implementation cp --only-binary=:all: --upgrade
+          # boto3/botocore are provided by the Lambda runtime
+          rm -rf build/deps/boto3* build/deps/botocore* build/deps/s3transfer* build/deps/jmespath*
+          find build/deps -name "__pycache__" -type d -prune -exec rm -rf {} +
+          cp -r backend build/backend
+          find build/backend -name "__pycache__" -type d -prune -exec rm -rf {} +
+          rm -f build/backend/agent/subgraphs_old.py build/backend/.env
+          (cd build && zip -qr ../travel-agent.zip backend deps)
+          ls -lh travel-agent.zip
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # The zip is >50MB, so Lambda only accepts it via S3.
+      - name: Upload package to S3
+        run: aws s3 cp travel-agent.zip "s3://${{ vars.LAMBDA_ARTIFACT_BUCKET }}/travel-agent/${{ github.sha }}.zip"
+
+      - name: Update Lambda code
+        run: |
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}" \
+            --s3-bucket "${{ vars.LAMBDA_ARTIFACT_BUCKET }}" \
+            --s3-key "travel-agent/${{ github.sha }}.zip" \
+            --publish > /dev/null
+          aws lambda wait function-updated --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}"
